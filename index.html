@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juego de la Oca - Sinfones con /r/</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        h1, h2, h3, .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        /* Animación de sacudida del dado */
+        @keyframes shakeDice {
+            0% { transform: rotate(0deg) scale(1); }
+            20% { transform: rotate(-18deg) scale(1.12); }
+            40% { transform: rotate(18deg) scale(1.12); }
+            60% { transform: rotate(-12deg) scale(1.08); }
+            80% { transform: rotate(12deg) scale(1.05); }
+            100% { transform: rotate(0deg) scale(1); }
+        }
+        .dice-rolling {
+            animation: shakeDice 0.55s ease-in-out;
+        }
+
+        /* Animación de salto de ficha */
+        @keyframes tokenBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-6px); }
+        }
+        .token-active {
+            animation: tokenBounce 1s infinite ease-in-out;
+        }
+
+        /* Estilos personalizados para las casillas del tablero */
+        .board-tile {
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .board-tile:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.12);
+            z-index: 10;
+        }
+        .board-tile:active {
+            transform: scale(0.96);
+        }
+
+        /* Scrollbar suave */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-800">
+
+    <!-- Barra Superior -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-display font-bold text-xl shadow">
+                    /r/
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-800 leading-tight">Oca de Sinfones con /r/</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">BR · TR · CR · GR · FR — Tablero interactivo de verificación</p>
+                </div>
+            </div>
+
+            <!-- Controles rápidos -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Interruptor de sonido -->
+                <button id="btnToggleSound" type="button" title="Activar/Desactivar sonido" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm px-2.5 py-2 rounded-xl transition flex items-center gap-1">
+                    <span id="soundIcon">🔊</span>
+                </button>
+
+                <!-- Interruptor para ver siempre las palabras en el tablero -->
+                <label class="flex items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl cursor-pointer hover:bg-amber-100 transition">
+                    <input type="checkbox" id="toggleShowAllWords" class="w-4 h-4 accent-amber-600 rounded cursor-pointer">
+                    <span class="text-xs sm:text-sm font-semibold text-amber-900">Ver palabras en tablero</span>
+                </label>
+
+                <!-- Botón Configurar Jugadores / Reiniciar -->
+                <button id="btnOpenSetup" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm px-3 py-2 rounded-xl transition flex items-center gap-1.5">
+                    <span>🛡️</span>
+                    <span class="hidden sm:inline">Casas / Reiniciar</span>
+                    <span class="sm:hidden">Casas</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenedor Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-2 sm:px-6 py-4 flex flex-col lg:flex-row gap-4">
+
+        <!-- Panel Izquierdo / Superior: Control de Juego, Dado y Verificación Rápida -->
+        <aside class="w-full lg:w-80 flex-shrink-0 flex flex-col gap-3">
+
+            <!-- Tarjeta de Turno y Dado -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Turno actual</span>
+                    <span id="currentTileBadge" class="text-xs font-bold bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full">Casilla: Salida</span>
+                </div>
+
+                <!-- Lista de jugadores -->
+                <div id="playersList" class="grid grid-cols-2 lg:grid-cols-1 gap-2 mb-4">
+                    <!-- Se llena dinámicamente -->
+                </div>
+
+                <!-- Zona del Dado -->
+                <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200/80 flex items-center justify-between gap-3">
+                    <button id="btnRollDice" class="flex-1 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 active:scale-95 text-white font-display font-bold text-base sm:text-lg py-3 px-4 rounded-xl shadow-md transition flex items-center justify-center gap-2">
+                        <span>🎲</span>
+                        <span>Tirar dado</span>
+                    </button>
+
+                    <!-- Visualizador del Dado -->
+                    <div id="diceBox" class="w-16 h-16 bg-white rounded-2xl border-2 border-indigo-200 shadow-inner flex items-center justify-center text-3xl font-display font-bold text-indigo-700 select-none">
+                        🎲
+                    </div>
+                </div>
+                <p id="statusMessage" class="text-xs text-center text-slate-500 mt-2.5 font-medium">
+                    Tira el dado o toca cualquier casilla del tablero para verificar su palabra.
+                </p>
+            </div>
+
+            <!-- Tarjeta fija de Verificación de Palabra (siempre accesible) -->
+            <div id="quickVerifyCard" class="bg-white rounded-2xl p-4 shadow-sm border-2 border-emerald-200 flex flex-col items-center text-center transition-all">
+                <div class="w-full flex items-center justify-between mb-1">
+                    <span id="qvNumber" class="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">Casilla 1</span>
+                    <span id="qvCluster" class="text-xs font-bold bg-purple-100 text-purple-800 px-2.5 py-0.5 rounded-full">Sinfón: BR</span>
+                </div>
+
+                <div id="qvIcon" class="text-6xl my-2 drop-shadow-sm">🖌️</div>
+                <p id="qvHint" class="text-xs text-slate-500 mb-3">Pincel / Brocha</p>
+
+                <!-- Contenedor de la palabra oculta / revelada -->
+                <div id="qvWordBox" class="w-full bg-slate-100 rounded-xl p-3 mb-3 border border-slate-200 min-h-[60px] flex flex-col items-center justify-center">
+                    <button id="btnRevealQuick" class="bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm px-4 py-2 rounded-lg shadow transition flex items-center gap-1.5">
+                        <span>👁️</span>
+                        <span>Mostrar palabra</span>
+                    </button>
+                    <div id="qvWordRevealed" class="hidden flex-col items-center">
+                        <span id="qvWordText" class="text-2xl font-display font-bold text-slate-900 tracking-wide uppercase">BROCHA</span>
+                        <button id="btnSpeakQuick" class="mt-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 bg-indigo-50 px-2.5 py-1 rounded-full">
+                            <span>🔊</span> Escuchar pronunciación
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Botones de evaluación del adulto -->
+                <div id="qvActions" class="w-full grid grid-cols-2 gap-2">
+                    <button id="btnCorrectWord" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white font-bold text-xs sm:text-sm py-2.5 px-2 rounded-xl shadow-sm transition flex items-center justify-center gap-1">
+                        <span>⭐</span> ¡Bien dicho!
+                    </button>
+                    <button id="btnRetryWord" class="bg-rose-100 hover:bg-rose-200 active:scale-95 text-rose-800 font-bold text-xs sm:text-sm py-2.5 px-2 rounded-xl transition flex items-center justify-center gap-1">
+                        <span>🔄</span> Repetir
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Panel Derecho: Tablero Visual en Zigzag (idéntico al físico) -->
+        <section class="flex-1 bg-white rounded-2xl p-3 sm:p-5 shadow-sm border border-slate-200 flex flex-col">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-100">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-800">Recorrido del Tablero (Salida → Meta)</h2>
+                    <p class="text-xs text-slate-500">Sigue exactamente el mismo camino en zigzag que tu tablero plastificado. Toca una casilla para ver su palabra.</p>
+                </div>
+                <div class="flex items-center gap-3 text-xs">
+                    <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-amber-100 border border-amber-400 inline-block"></span> Tira otra vez</span>
+                    <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-emerald-100 border border-emerald-400 inline-block"></span> Salida / Meta</span>
+                </div>
+            </div>
+
+            <!-- Contenedor con scroll horizontal suave en pantallas muy pequeñas para preservar la forma en zigzag -->
+            <div class="overflow-x-auto pb-2 flex-1 flex items-center justify-center">
+                <div id="boardWrapper" class="relative min-w-[650px] w-full max-w-4xl mx-auto">
+                    <!-- Capa SVG de conectores del recorrido en zigzag -->
+                    <svg id="boardConnectors" class="absolute inset-0 w-full h-full pointer-events-none z-0" preserveAspectRatio="none"></svg>
+                    <div id="boardGrid" class="relative z-10 grid grid-cols-9 gap-1.5 sm:gap-2 w-full">
+                        <!-- Las celdas del zigzag se generan con JavaScript -->
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal de Configuración de Jugadores y Casas de Hogwarts -->
+    <div id="setupModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-100 my-auto">
+            <div class="text-center mb-4">
+                <div class="w-14 h-14 bg-gradient-to-br from-amber-100 to-red-100 text-amber-700 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-2 font-display font-bold shadow-inner">
+                    🏰
+                </div>
+                <h2 id="modalTitle" class="text-2xl font-bold text-slate-800">Elige tu Casa de Hogwarts</h2>
+                <p id="modalSubtitle" class="text-xs sm:text-sm text-slate-500 mt-1">Selecciona cuántos jugadores participan y asigna un escudo heráldico a cada uno.</p>
+            </div>
+
+            <!-- Selección de número de jugadores -->
+            <div class="mb-4">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Número de jugadores</label>
+                <div class="grid grid-cols-4 gap-2" id="playerCountSelector">
+                    <button type="button" data-count="1" class="count-btn py-2 rounded-xl font-bold border-2 border-indigo-600 bg-indigo-50 text-indigo-700">1</button>
+                    <button type="button" data-count="2" class="count-btn py-2 rounded-xl font-bold border-2 border-slate-200 text-slate-600 hover:bg-slate-50">2</button>
+                    <button type="button" data-count="3" class="count-btn py-2 rounded-xl font-bold border-2 border-slate-200 text-slate-600 hover:bg-slate-50">3</button>
+                    <button type="button" data-count="4" class="count-btn py-2 rounded-xl font-bold border-2 border-slate-200 text-slate-600 hover:bg-slate-50">4</button>
+                </div>
+            </div>
+
+            <!-- Nombres y Casas de los jugadores -->
+            <div id="playerNamesInputs" class="space-y-3 mb-5 max-h-[45vh] overflow-y-auto pr-1">
+                <!-- Inputs generados dinámicamente -->
+            </div>
+
+            <button id="btnStartGame" class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-display font-bold text-lg py-3.5 rounded-2xl shadow-lg transition active:scale-98">
+                ¡Empezar la partida!
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal de Celebración al llegar a META -->
+    <div id="winModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <canvas id="confettiCanvas" class="fixed inset-0 pointer-events-none z-40"></canvas>
+        <div class="relative z-50 bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl text-center border-4 border-amber-300">
+            <div id="winnerCrestContainer" class="w-20 h-24 mx-auto mb-2 flex items-center justify-center"></div>
+            <h2 class="text-3xl font-bold text-slate-800 mb-1">¡META ALCANZADA!</h2>
+            <p id="winnerAnnouncement" class="text-lg font-semibold text-emerald-600 mb-4">¡Gryffindor ha ganado!</p>
+            <div id="finalScores" class="bg-slate-50 rounded-2xl p-3 mb-5 text-sm space-y-2 border border-slate-200">
+                <!-- Puntuaciones finales -->
+            </div>
+            <button id="btnPlayAgain" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-display font-bold text-lg py-3 rounded-2xl shadow-md transition">
+                Jugar otra partida
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Escudos heráldicos SVG vectoriales limpios y estilizados de las 4 Casas de Hogwarts
+         */
+        const HOGWARTS_HOUSES = [
+            {
+                id: "gryffindor",
+                name: "Gryffindor",
+                primary: "#991b1b",
+                secondary: "#f59e0b",
+                lightBg: "bg-red-50",
+                border: "border-red-400",
+                text: "text-red-800",
+                badgeBg: "bg-red-700",
+                svg: `<svg viewBox="0 0 64 76" class="w-full h-full drop-shadow-sm">
+                    <path d="M6 6 H58 V38 C58 55 32 70 32 70 C32 70 6 55 6 38 Z" fill="#991b1b" stroke="#f59e0b" stroke-width="4.5"/>
+                    <path d="M32 9 V66" stroke="#d97706" stroke-width="2" opacity="0.6"/>
+                    <path d="M10 36 H54" stroke="#d97706" stroke-width="2" opacity="0.6"/>
+                    <!-- León heráldico estilizado -->
+                    <circle cx="32" cy="34" r="14" fill="#fbbf24" opacity="0.25"/>
+                    <path d="M25 46 C23 41 24 35 28 31 C26 28 28 23 32 22 C36 22 39 25 38 29 C41 31 41 36 38 40 L41 47 H35 L33 42 L29 47 Z" fill="#fbbf24"/>
+                    <circle cx="34" cy="26" r="1.5" fill="#7f1d1d"/>
+                    <path d="M27 19 L30 22 L32 18 L34 22 L37 19 L36 23 H28 Z" fill="#fde047"/>
+                </svg>`
+            },
+            {
+                id: "slytherin",
+                name: "Slytherin",
+                primary: "#065f46",
+                secondary: "#cbd5e1",
+                lightBg: "bg-emerald-50",
+                border: "border-emerald-500",
+                text: "text-emerald-900",
+                badgeBg: "bg-emerald-700",
+                svg: `<svg viewBox="0 0 64 76" class="w-full h-full drop-shadow-sm">
+                    <path d="M6 6 H58 V38 C58 55 32 70 32 70 C32 70 6 55 6 38 Z" fill="#065f46" stroke="#cbd5e1" stroke-width="4.5"/>
+                    <path d="M32 9 V66" stroke="#94a3b8" stroke-width="2" opacity="0.5"/>
+                    <path d="M10 36 H54" stroke="#94a3b8" stroke-width="2" opacity="0.5"/>
+                    <!-- Serpiente heráldica estilizada -->
+                    <path d="M36 22 C28 20 23 26 27 31 C31 36 41 34 40 41 C39 47 28 49 23 44" fill="none" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round"/>
+                    <circle cx="37" cy="22" r="3.5" fill="#f8fafc"/>
+                    <circle cx="38" cy="21.5" r="1" fill="#064e3b"/>
+                    <path d="M40 22 L44 20 M40 22 L44 24" stroke="#fca5a5" stroke-width="1.3" stroke-linecap="round"/>
+                </svg>`
+            },
+            {
+                id: "ravenclaw",
+                name: "Ravenclaw",
+                primary: "#1e3a8a",
+                secondary: "#d97706",
+                lightBg: "bg-blue-50",
+                border: "border-blue-400",
+                text: "text-blue-900",
+                badgeBg: "bg-blue-800",
+                svg: `<svg viewBox="0 0 64 76" class="w-full h-full drop-shadow-sm">
+                    <path d="M6 6 H58 V38 C58 55 32 70 32 70 C32 70 6 55 6 38 Z" fill="#1e3a8a" stroke="#d97706" stroke-width="4.5"/>
+                    <path d="M32 9 V66" stroke="#b45309" stroke-width="2" opacity="0.6"/>
+                    <path d="M10 36 H54" stroke="#b45309" stroke-width="2" opacity="0.6"/>
+                    <!-- Águila / Cuervo heráldico con alas desplegadas -->
+                    <path d="M15 31 C21 27 27 29 32 33 C37 29 43 27 49 31 C45 37 40 39 36 39 L39 48 L32 44 L25 48 L28 39 C24 39 19 37 15 31 Z" fill="#fbbf24"/>
+                    <circle cx="32" cy="27" r="3.5" fill="#fde047"/>
+                    <path d="M32 25 L35 27 L32 28 Z" fill="#92400e"/>
+                </svg>`
+            },
+            {
+                id: "hufflepuff",
+                name: "Hufflepuff",
+                primary: "#eab308",
+                secondary: "#1e293b",
+                lightBg: "bg-amber-50",
+                border: "border-amber-400",
+                text: "text-amber-950",
+                badgeBg: "bg-amber-500",
+                svg: `<svg viewBox="0 0 64 76" class="w-full h-full drop-shadow-sm">
+                    <path d="M6 6 H58 V38 C58 55 32 70 32 70 C32 70 6 55 6 38 Z" fill="#facc15" stroke="#1e293b" stroke-width="4.5"/>
+                    <path d="M32 9 V66" stroke="#334155" stroke-width="2" opacity="0.45"/>
+                    <path d="M10 36 H54" stroke="#334155" stroke-width="2" opacity="0.45"/>
+                    <!-- Tejón heráldico estilizado -->
+                    <ellipse cx="32" cy="37" rx="12" ry="9" fill="#1e293b"/>
+                    <circle cx="32" cy="28" r="7" fill="#f8fafc" stroke="#1e293b" stroke-width="2"/>
+                    <path d="M28 23 L29 32 M36 23 L35 32" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round"/>
+                    <circle cx="32" cy="31" r="1.8" fill="#1e293b"/>
+                </svg>`
+            },
+            {
+                id: "mortifago",
+                name: "Mortífago",
+                primary: "#18181b",
+                secondary: "#10b981",
+                lightBg: "bg-zinc-100",
+                border: "border-zinc-700",
+                text: "text-zinc-900",
+                badgeBg: "bg-zinc-900",
+                svg: `<svg viewBox="0 0 64 76" class="w-full h-full drop-shadow-sm">
+                    <path d="M6 6 H58 V38 C58 55 32 70 32 70 C32 70 6 55 6 38 Z" fill="#18181b" stroke="#10b981" stroke-width="4.5"/>
+                    <circle cx="32" cy="35" r="17" fill="#064e3b" opacity="0.45"/>
+                    <!-- Calavera de la Marca Tenebrosa -->
+                    <path d="M22 28 C22 20 42 20 42 28 C42 33 39 36 37 38 V43 H27 V38 C25 36 22 33 22 28 Z" fill="#e2e8f0"/>
+                    <circle cx="28" cy="29" r="2.6" fill="#09090b"/>
+                    <circle cx="36" cy="29" r="2.6" fill="#09090b"/>
+                    <path d="M32 32 L30.5 35 H33.5 Z" fill="#09090b"/>
+                    <path d="M29 40 V43 M32 40 V43 M35 40 V43" stroke="#09090b" stroke-width="1.3"/>
+                    <!-- Serpiente emergiendo de la boca -->
+                    <path d="M32 42 C32 47 24 47 25 52 C26 57 38 55 37 60 C36 62 32 63 30 62" fill="none" stroke="#34d399" stroke-width="3.2" stroke-linecap="round"/>
+                </svg>`
+            }
+        ];
+
+        /**
+         * Datos exactos de las 39 casillas del tablero físico (Salida + 1..37 + Meta)
+         * Incluye posición (fila, columna) en una cuadrícula de 7 filas x 9 columnas
+         * para replicar fielmente el trazado en zigzag de la lámina plastificada.
+         */
+        const BOARD_TILES = [
+            { id: 0,  label: "SALIDA", word: "SALIDA", cluster: "Inicio", type: "start",   icon: "⬇️", desc: "Casilla de salida", row: 0, col: 0 },
+            { id: 1,  label: "1",      word: "BROCHA", cluster: "BR",     type: "word",    icon: "🖌️", desc: "Pincel / Brocha", row: 1, col: 0 },
+            { id: 2,  label: "2",      word: "TRONO",  cluster: "TR",     type: "word",    icon: "👑", desc: "Silla real / Trono", row: 2, col: 0 },
+            { id: 3,  label: "3",      word: "CREMA",  cluster: "CR",     type: "word",    icon: "🧴", desc: "Tubo de crema", row: 3, col: 0 },
+            { id: 4,  label: "4",      word: "BRUJA",  cluster: "BR",     type: "word",    icon: "🧙‍♀️", desc: "Bruja en escoba", row: 4, col: 0 },
+            { id: 5,  label: "5",      word: "GRIFO",  cluster: "GR",     type: "word",    icon: "🚰", desc: "Grifo de agua", row: 5, col: 0 },
+            { id: 6,  label: "6",      word: "TRIGO",  cluster: "TR",     type: "word",    icon: "🌾", desc: "Espigas de trigo", row: 6, col: 0 },
+            { id: 7,  label: "7",      word: "TIRA OTRA VEZ", cluster: "DADO", type: "dice", icon: "🎲", desc: "¡Vuelve a tirar el dado!", row: 6, col: 1 },
+            { id: 8,  label: "8",      word: "BRAZO",  cluster: "BR",     type: "word",    icon: "💪", desc: "Brazo", row: 6, col: 2 },
+            { id: 9,  label: "9",      word: "GRILLO", cluster: "GR",     type: "word",    icon: "🦗", desc: "Insecto / Grillo", row: 5, col: 2 },
+            { id: 10, label: "10",     word: "FRESA",  cluster: "FR",     type: "word",    icon: "🍓", desc: "Fresa", row: 4, col: 2 },
+            { id: 11, label: "11",     word: "BROCHE", cluster: "BR",     type: "word",    icon: "📿", desc: "Broche / Colgante", row: 3, col: 2 },
+            { id: 12, label: "12",     word: "TRECE",  cluster: "TR",     type: "word",    icon: "1️⃣3️⃣", desc: "Número 13", row: 2, col: 2 },
+            { id: 13, label: "13",     word: "CRUZA",  cluster: "CR",     type: "word",    icon: "🚶", desc: "Peatón cruzando", row: 1, col: 2 },
+            { id: 14, label: "14",     word: "TIRA OTRA VEZ", cluster: "DADO", type: "dice", icon: "🎲", desc: "¡Vuelve a tirar el dado!", row: 0, col: 2 },
+            { id: 15, label: "15",     word: "GRUPO",  cluster: "GR",     type: "word",    icon: "👨‍👩‍👧‍👦", desc: "Grupo de personas", row: 0, col: 3 },
+            { id: 16, label: "16",     word: "TRAPO",  cluster: "TR",     type: "word",    icon: "🧣", desc: "Trapo / Tela", row: 0, col: 4 },
+            { id: 17, label: "17",     word: "FRENO",  cluster: "FR",     type: "word",    icon: "🛑", desc: "Freno / Palanca", row: 1, col: 4 },
+            { id: 18, label: "18",     word: "GRULLA", cluster: "GR",     type: "word",    icon: "🦩", desc: "Ave / Grulla", row: 2, col: 4 },
+            { id: 19, label: "19",     word: "TREPA",  cluster: "TR",     type: "word",    icon: "🧗", desc: "Persona trepando", row: 3, col: 4 },
+            { id: 20, label: "20",     word: "GRIPE",  cluster: "GR",     type: "word",    icon: "🤒", desc: "Persona con gripe", row: 4, col: 4 },
+            { id: 21, label: "21",     word: "TIRA OTRA VEZ", cluster: "DADO", type: "dice", icon: "🎲", desc: "¡Vuelve a tirar el dado!", row: 5, col: 4 },
+            { id: 22, label: "22",     word: "BRUJO",  cluster: "BR",     type: "word",    icon: "🧙‍♂️", desc: "Brujo / Mago", row: 6, col: 4 },
+            { id: 23, label: "23",     word: "TRUCHA", cluster: "TR",     type: "word",    icon: "🐟", desc: "Pez / Trucha", row: 6, col: 5 },
+            { id: 24, label: "24",     word: "GRAPA",  cluster: "GR",     type: "word",    icon: "📎", desc: "Grapadora / Grapa", row: 6, col: 6 },
+            { id: 25, label: "25",     word: "FRITO",  cluster: "FR",     type: "word",    icon: "🍳", desc: "Comida frita en sartén", row: 5, col: 6 },
+            { id: 26, label: "26",     word: "CREMA",  cluster: "CR",     type: "word",    icon: "🧴", desc: "Tubo de crema", row: 4, col: 6 },
+            { id: 27, label: "27",     word: "GRITA",  cluster: "GR",     type: "word",    icon: "🗣️", desc: "Persona gritando", row: 3, col: 6 },
+            { id: 28, label: "28",     word: "TIRA OTRA VEZ", cluster: "DADO", type: "dice", icon: "🎲", desc: "¡Vuelve a tirar el dado!", row: 2, col: 6 },
+            { id: 29, label: "29",     word: "TRONO",  cluster: "TR",     type: "word",    icon: "👑", desc: "Silla real / Trono", row: 1, col: 6 },
+            { id: 30, label: "30",     word: "GRABA",  cluster: "GR",     type: "word",    icon: "📹", desc: "Persona grabando", row: 0, col: 6 },
+            { id: 31, label: "31",     word: "TRAPO",  cluster: "TR",     type: "word",    icon: "🧣", desc: "Trapo / Tela", row: 0, col: 7 },
+            { id: 32, label: "32",     word: "BRAZO",  cluster: "BR",     type: "word",    icon: "💪", desc: "Brazo", row: 0, col: 8 },
+            { id: 33, label: "33",     word: "TRIGO",  cluster: "TR",     type: "word",    icon: "🌾", desc: "Espigas de trigo", row: 1, col: 8 },
+            { id: 34, label: "34",     word: "TRECE",  cluster: "TR",     type: "word",    icon: "1️⃣3️⃣", desc: "Número 13", row: 2, col: 8 },
+            { id: 35, label: "35",     word: "TIRA OTRA VEZ", cluster: "DADO", type: "dice", icon: "🎲", desc: "¡Vuelve a tirar el dado!", row: 3, col: 8 },
+            { id: 36, label: "36",     word: "FRESA",  cluster: "FR",     type: "word",    icon: "🍓", desc: "Fresa", row: 4, col: 8 },
+            { id: 37, label: "37",     word: "TREPA",  cluster: "TR",     type: "word",    icon: "🧗", desc: "Persona trepando", row: 5, col: 8 },
+            { id: 38, label: "META",   word: "META",   cluster: "Fin",    type: "end",     icon: "🏁", desc: "¡Llegaste a la Meta!", row: 6, col: 8 }
+        ];
+
+        const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+
+        // Estado del juego
+        let state = {
+            players: [
+                { id: 0, name: "Gryffindor", pos: 0, stars: 0, house: HOGWARTS_HOUSES[0] }
+            ],
+            currentPlayerIndex: 0,
+            selectedTileId: 1,
+            isWordRevealed: false,
+            showAllWordsOnBoard: false,
+            isMoving: false,
+            soundEnabled: true
+        };
+
+        // Referencias DOM
+        const boardGrid = document.getElementById('boardGrid');
+        const boardConnectors = document.getElementById('boardConnectors');
+        const playersList = document.getElementById('playersList');
+        const btnRollDice = document.getElementById('btnRollDice');
+        const diceBox = document.getElementById('diceBox');
+        const statusMessage = document.getElementById('statusMessage');
+        const currentTileBadge = document.getElementById('currentTileBadge');
+        const toggleShowAllWords = document.getElementById('toggleShowAllWords');
+        const btnToggleSound = document.getElementById('btnToggleSound');
+        const soundIcon = document.getElementById('soundIcon');
+
+        // Tarjeta de verificación rápida
+        const qvNumber = document.getElementById('qvNumber');
+        const qvCluster = document.getElementById('qvCluster');
+        const qvIcon = document.getElementById('qvIcon');
+        const qvHint = document.getElementById('qvHint');
+        const btnRevealQuick = document.getElementById('btnRevealQuick');
+        const qvWordRevealed = document.getElementById('qvWordRevealed');
+        const qvWordText = document.getElementById('qvWordText');
+        const btnSpeakQuick = document.getElementById('btnSpeakQuick');
+        const btnCorrectWord = document.getElementById('btnCorrectWord');
+        const btnRetryWord = document.getElementById('btnRetryWord');
+        const qvActions = document.getElementById('qvActions');
+
+        // Modales
+        const setupModal = document.getElementById('setupModal');
+        const winModal = document.getElementById('winModal');
+        const btnOpenSetup = document.getElementById('btnOpenSetup');
+        const btnStartGame = document.getElementById('btnStartGame');
+        const btnPlayAgain = document.getElementById('btnPlayAgain');
+        const playerNamesInputs = document.getElementById('playerNamesInputs');
+
+        /**
+         * Efectos de sonido suaves generados con Web Audio API (sin archivos externos)
+         */
+        let audioCtx = null;
+        function playTone(freq, type = 'sine', duration = 0.12, volume = 0.08) {
+            if (!state.soundEnabled) return;
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // Ignorar si el navegador bloquea el audio antes de interacción
+            }
+        }
+
+        function playSoundEffect(kind) {
+            if (kind === 'step') playTone(440, 'triangle', 0.08, 0.06);
+            else if (kind === 'dice') playTone(300 + Math.random() * 250, 'sine', 0.05, 0.05);
+            else if (kind === 'success') {
+                playTone(523.25, 'sine', 0.12, 0.09);
+                setTimeout(() => playTone(659.25, 'sine', 0.18, 0.09), 110);
+            } else if (kind === 'bonus') {
+                playTone(587.33, 'triangle', 0.12, 0.08);
+                setTimeout(() => playTone(880, 'triangle', 0.22, 0.08), 120);
+            } else if (kind === 'win') {
+                [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+                    setTimeout(() => playTone(f, 'triangle', 0.25, 0.1), i * 130);
+                });
+            }
+        }
+
+        /**
+         * Dibuja la línea conectora SVG en zigzag que une las casillas de la 0 a la 38
+         */
+        function drawZigzagPath() {
+            const cols = 9;
+            const rows = 7;
+            const points = BOARD_TILES.map(t => {
+                const x = ((t.col + 0.5) / cols) * 100;
+                const y = ((t.row + 0.5) / rows) * 100;
+                return `${x},${y}`;
+            }).join(' ');
+
+            boardConnectors.setAttribute('viewBox', '0 0 100 100');
+            boardConnectors.innerHTML = `
+                <polyline points="${points}" fill="none" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2,1.5" />
+            `;
+        }
+
+        /**
+         * Inicializa el tablero en cuadrícula de 7 filas x 9 columnas
+         * replicando exactamente el trazado en zigzag del tablero físico.
+         */
+        function renderBoard() {
+            boardGrid.innerHTML = '';
+            boardGrid.className = "relative z-10 grid grid-cols-9 gap-1.5 sm:gap-2 w-full";
+            drawZigzagPath();
+
+            // Mapa rápido por coordenadas "row-col"
+            const tileMap = {};
+            BOARD_TILES.forEach(t => {
+                tileMap[`${t.row}-${t.col}`] = t;
+            });
+
+            for (let r = 0; r < 7; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const tile = tileMap[`${r}-${c}`];
+                    if (!tile) {
+                        const spacer = document.createElement('div');
+                        spacer.className = "aspect-square";
+                        boardGrid.appendChild(spacer);
+                        continue;
+                    }
+
+                    const cell = document.createElement('button');
+                    cell.type = "button";
+                    cell.dataset.tileId = tile.id;
+
+                    // Estilo según el tipo de casilla
+                    let bgStyle = "bg-white border-slate-300 hover:border-indigo-400";
+                    if (tile.type === "start") {
+                        bgStyle = "bg-emerald-50 border-emerald-400 text-emerald-900";
+                    } else if (tile.type === "end") {
+                        bgStyle = "bg-gradient-to-br from-rose-50 to-amber-50 border-rose-400 text-rose-900";
+                    } else if (tile.type === "dice") {
+                        bgStyle = "bg-amber-50 border-amber-400 text-amber-900";
+                    }
+
+                    // Resaltar si es la casilla actualmente seleccionada para verificar
+                    const isSelected = state.selectedTileId === tile.id;
+                    const ringStyle = isSelected ? "ring-4 ring-indigo-500 border-indigo-600 z-10 scale-[1.03]" : "";
+
+                    cell.className = `board-tile relative aspect-square rounded-xl border-2 p-1 flex flex-col items-center justify-between shadow-sm cursor-pointer ${bgStyle} ${ringStyle}`;
+
+                    // Cabecera de casilla (número o etiqueta)
+                    const topRow = document.createElement('div');
+                    topRow.className = "w-full flex items-center justify-between px-0.5";
+                    const numSpan = document.createElement('span');
+                    numSpan.className = `text-[10px] sm:text-xs font-bold leading-none ${tile.type === 'word' ? 'text-slate-500' : 'text-current'}`;
+                    numSpan.textContent = tile.label;
+                    topRow.appendChild(numSpan);
+
+                    if (tile.type === 'word') {
+                        const clSpan = document.createElement('span');
+                        clSpan.className = "text-[9px] font-bold px-1 rounded bg-slate-100 text-slate-600 leading-tight";
+                        clSpan.textContent = tile.cluster;
+                        topRow.appendChild(clSpan);
+                    }
+                    cell.appendChild(topRow);
+
+                    // Icono central
+                    const iconDiv = document.createElement('div');
+                    iconDiv.className = "text-xl sm:text-2xl leading-none my-auto";
+                    iconDiv.textContent = tile.icon;
+                    cell.appendChild(iconDiv);
+
+                    // Texto inferior (si está activado "Ver palabras en tablero" o si es casilla especial)
+                    const bottomLabel = document.createElement('div');
+                    bottomLabel.className = "w-full text-center truncate px-0.5 leading-tight";
+                    if (tile.type === 'dice') {
+                        bottomLabel.className += " text-[9px] font-bold text-amber-800";
+                        bottomLabel.textContent = "Tira otra";
+                    } else if (tile.type === 'start' || tile.type === 'end') {
+                        bottomLabel.className += " text-[9px] font-extrabold tracking-tight";
+                        bottomLabel.textContent = tile.word;
+                    } else if (state.showAllWordsOnBoard) {
+                        bottomLabel.className += " text-[10px] sm:text-[11px] font-extrabold text-indigo-950 bg-amber-100/90 rounded px-0.5";
+                        bottomLabel.textContent = tile.word;
+                    } else {
+                        bottomLabel.className += " text-[9px] text-slate-300";
+                        bottomLabel.textContent = "•••";
+                    }
+                    cell.appendChild(bottomLabel);
+
+                    // Fichas de Escudos de Hogwarts en esta casilla
+                    const playersHere = state.players.filter(p => p.pos === tile.id);
+                    if (playersHere.length > 0) {
+                        const tokensContainer = document.createElement('div');
+                        tokensContainer.className = "absolute inset-0 flex items-center justify-center gap-0.5 pointer-events-none flex-wrap p-0.5 bg-white/35 rounded-xl";
+                        playersHere.forEach(p => {
+                            const isTurn = state.players[state.currentPlayerIndex].id === p.id;
+                            const token = document.createElement('div');
+                            const sizeClass = playersHere.length > 2 ? "w-5 h-6" : "w-6 h-7 sm:w-7 sm:h-8";
+                            token.className = `${sizeClass} flex items-center justify-center transition-transform ${isTurn ? 'token-active scale-110 z-20' : 'opacity-95'}`;
+                            token.title = `${p.name} (${p.house.name})`;
+                            token.innerHTML = p.house.svg;
+                            tokensContainer.appendChild(token);
+                        });
+                        cell.appendChild(tokensContainer);
+                    }
+
+                    // Evento al tocar cualquier casilla para consultarla/verificarla
+                    cell.addEventListener('click', () => {
+                        selectTileForVerification(tile.id, state.showAllWordsOnBoard);
+                    });
+
+                    boardGrid.appendChild(cell);
+                }
+            }
+        }
+
+        /**
+         * Formatea la palabra destacando en color el grupo consonántico (BR, TR, CR, GR, FR)
+         */
+        function formatHighlightedWord(word, cluster) {
+            if (!cluster || cluster.length !== 2) return word;
+            const upperWord = word.toUpperCase();
+            const upperCluster = cluster.toUpperCase();
+            const idx = upperWord.indexOf(upperCluster);
+            if (idx === -1) return upperWord;
+            const before = upperWord.slice(0, idx);
+            const match = upperWord.slice(idx, idx + 2);
+            const after = upperWord.slice(idx + 2);
+            return `${before}<span class="text-rose-600 underline decoration-amber-400 decoration-4 underline-offset-4">${match}</span>${after}`;
+        }
+
+        /**
+         * Actualiza la tarjeta lateral de verificación con la casilla indicada
+         */
+        function selectTileForVerification(tileId, autoReveal = false) {
+            state.selectedTileId = tileId;
+            state.isWordRevealed = autoReveal || state.showAllWordsOnBoard;
+
+            const tile = BOARD_TILES.find(t => t.id === tileId);
+            if (!tile) return;
+
+            qvNumber.textContent = tile.type === 'word' ? `Casilla ${tile.id}` : tile.label;
+            qvCluster.textContent = tile.type === 'word' ? `Sinfón: ${tile.cluster}` : (tile.type === 'dice' ? 'Suerte' : 'Tablero');
+            qvIcon.textContent = tile.icon;
+            qvHint.textContent = tile.desc;
+            qvWordText.innerHTML = tile.type === 'word' ? formatHighlightedWord(tile.word, tile.cluster) : tile.word;
+
+            // Mostrar u ocultar palabra según el estado
+            if (tile.type !== 'word') {
+                btnRevealQuick.classList.add('hidden');
+                qvWordRevealed.classList.remove('hidden');
+                qvWordRevealed.classList.add('flex');
+                btnSpeakQuick.classList.add('hidden');
+                qvActions.classList.add('opacity-40', 'pointer-events-none');
+            } else {
+                btnSpeakQuick.classList.remove('hidden');
+                qvActions.classList.remove('opacity-40', 'pointer-events-none');
+                if (state.isWordRevealed) {
+                    btnRevealQuick.classList.add('hidden');
+                    qvWordRevealed.classList.remove('hidden');
+                    qvWordRevealed.classList.add('flex');
+                } else {
+                    btnRevealQuick.classList.remove('hidden');
+                    qvWordRevealed.classList.add('hidden');
+                    qvWordRevealed.classList.remove('flex');
+                }
+            }
+
+            renderBoard();
+        }
+
+        /**
+         * Renderiza la lista de jugadores con su escudo de Hogwarts y estrellas
+         */
+        function renderPlayers() {
+            playersList.innerHTML = '';
+            state.players.forEach((p, idx) => {
+                const isTurn = idx === state.currentPlayerIndex;
+                const card = document.createElement('div');
+                card.className = `flex items-center justify-between px-2.5 py-2 rounded-xl border-2 transition ${isTurn ? `${p.house.lightBg} ${p.house.border} shadow-sm` : 'bg-slate-50 border-slate-200 opacity-75'}`;
+
+                const left = document.createElement('div');
+                left.className = "flex items-center gap-2 min-w-0";
+                left.innerHTML = `
+                    <div class="w-7 h-8 flex-shrink-0">${p.house.svg}</div>
+                    <div class="min-w-0">
+                        <div class="font-bold text-sm truncate ${isTurn ? 'text-slate-900' : 'text-slate-600'}">${p.name}</div>
+                        <div class="text-[10px] font-semibold ${p.house.text}">${p.house.name}</div>
+                    </div>
+                `;
+
+                const right = document.createElement('div');
+                right.className = "flex items-center gap-1.5 text-xs font-bold flex-shrink-0";
+                const posLabel = p.pos === 0 ? 'Sal.' : (p.pos === 38 ? 'Meta' : `#${p.pos}`);
+                right.innerHTML = `
+                    <span class="text-slate-500">${posLabel}</span>
+                    <span class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-md">⭐ ${p.stars}</span>
+                `;
+
+                card.appendChild(left);
+                card.appendChild(right);
+                playersList.appendChild(card);
+            });
+
+            const activePlayer = state.players[state.currentPlayerIndex];
+            const posText = activePlayer.pos === 0 ? 'Salida' : (activePlayer.pos === 38 ? 'META' : activePlayer.pos);
+            currentTileBadge.textContent = `Casilla: ${posText}`;
+        }
+
+        /**
+         * Pronuncia la palabra usando Web Speech API en español
+         */
+        function speakWord(text) {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text.toLowerCase());
+            utterance.lang = 'es-ES';
+            utterance.rate = 0.85;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        /**
+         * Lógica de lanzamiento de dado y movimiento paso a paso
+         */
+        function handleRollDice() {
+            if (state.isMoving) return;
+            state.isMoving = true;
+            btnRollDice.disabled = true;
+            btnRollDice.classList.add('opacity-60');
+
+            diceBox.classList.add('dice-rolling');
+            let rolls = 0;
+            const rollInterval = setInterval(() => {
+                const temp = Math.floor(Math.random() * 6);
+                diceBox.textContent = DICE_FACES[temp];
+                playSoundEffect('dice');
+                rolls++;
+                if (rolls >= 8) {
+                    clearInterval(rollInterval);
+                    diceBox.classList.remove('dice-rolling');
+                    const finalRoll = Math.floor(Math.random() * 6) + 1;
+                    diceBox.textContent = DICE_FACES[finalRoll - 1];
+                    moveActivePlayer(finalRoll);
+                }
+            }, 65);
+        }
+
+        function moveActivePlayer(steps) {
+            const player = state.players[state.currentPlayerIndex];
+            statusMessage.textContent = `${player.name} (${player.house.name}) sacó un ${steps}...`;
+
+            let remaining = steps;
+            const stepInterval = setInterval(() => {
+                if (remaining > 0 && player.pos < 38) {
+                    player.pos++;
+                    remaining--;
+                    playSoundEffect('step');
+                    renderBoard();
+                    renderPlayers();
+                } else {
+                    clearInterval(stepInterval);
+                    finishMove(player);
+                }
+            }, 250);
+        }
+
+        function finishMove(player) {
+            state.isMoving = false;
+            btnRollDice.disabled = false;
+            btnRollDice.classList.remove('opacity-60');
+
+            const landedTile = BOARD_TILES[player.pos];
+            selectTileForVerification(landedTile.id, false);
+
+            // Comprobar si llegó a META
+            if (landedTile.type === 'end') {
+                playSoundEffect('win');
+                showVictoryModal(player);
+                return;
+            }
+
+            // Comprobar si cayó en casilla "Tira otra vez" (7, 14, 21, 28, 35)
+            if (landedTile.type === 'dice') {
+                playSoundEffect('bonus');
+                statusMessage.innerHTML = `<span class="text-amber-700 font-bold">🎲 ¡Casilla ${landedTile.id}! ${player.name} tira otra vez.</span>`;
+                return;
+            }
+
+            // Casilla normal de palabra: esperar a que la diga y la verifiquen
+            statusMessage.innerHTML = `<span class="text-indigo-700 font-bold">🗣️ ${player.name} debe decir la palabra de la casilla ${landedTile.id}.</span>`;
+        }
+
+        function advanceTurn() {
+            state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
+            renderPlayers();
+            renderBoard();
+            const nextPlayer = state.players[state.currentPlayerIndex];
+            statusMessage.textContent = `Turno de ${nextPlayer.name} (${nextPlayer.house.name}). ¡Tira el dado!`;
+        }
+
+        /**
+         * Confeti animado al ganar la partida
+         */
+        function launchConfetti() {
+            const canvas = document.getElementById('confettiCanvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ['#991b1b', '#f59e0b', '#065f46', '#1e3a8a', '#facc15', '#ec4899'];
+            const pieces = Array.from({ length: 90 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * -canvas.height,
+                r: 5 + Math.random() * 6,
+                d: 2 + Math.random() * 3,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                tilt: Math.random() * 10
+            }));
+
+            let frame = 0;
+            function draw() {
+                if (winModal.classList.contains('hidden') || frame > 240) {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    return;
+                }
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(p => {
+                    p.y += p.d;
+                    p.x += Math.sin(frame * 0.05 + p.tilt) * 1.5;
+                    if (p.y > canvas.height) p.y = -10;
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x, p.y, p.r, p.r * 0.6);
+                });
+                frame++;
+                requestAnimationFrame(draw);
+            }
+            draw();
+        }
+
+        function showVictoryModal(winner) {
+            document.getElementById('winnerCrestContainer').innerHTML = winner.house.svg;
+            document.getElementById('winnerAnnouncement').textContent = `¡${winner.name} (${winner.house.name}) ha llegado a la META!`;
+            const scoresDiv = document.getElementById('finalScores');
+            scoresDiv.innerHTML = state.players.map(p => `
+                <div class="flex justify-between items-center font-semibold">
+                    <span class="flex items-center gap-2">
+                        <span class="w-5 h-6 inline-block">${p.house.svg}</span>
+                        <span>${p.name} (${p.house.name})</span>
+                    </span>
+                    <span class="text-amber-700">⭐ ${p.stars} aciertos</span>
+                </div>
+            `).join('');
+            winModal.classList.remove('hidden');
+            launchConfetti();
+        }
+
+        // Eventos de la tarjeta de verificación rápida
+        btnRevealQuick.addEventListener('click', () => {
+            state.isWordRevealed = true;
+            btnRevealQuick.classList.add('hidden');
+            qvWordRevealed.classList.remove('hidden');
+            qvWordRevealed.classList.add('flex');
+        });
+
+        btnSpeakQuick.addEventListener('click', () => {
+            const tile = BOARD_TILES.find(t => t.id === state.selectedTileId);
+            if (tile) speakWord(tile.word);
+        });
+
+        btnCorrectWord.addEventListener('click', () => {
+            const player = state.players[state.currentPlayerIndex];
+            player.stars++;
+            playSoundEffect('success');
+            btnRevealQuick.click();
+            statusMessage.innerHTML = `<span class="text-emerald-700 font-bold">⭐ ¡Genial! Punto para ${player.name}.</span>`;
+            setTimeout(() => {
+                advanceTurn();
+            }, 750);
+        });
+
+        btnRetryWord.addEventListener('click', () => {
+            const tile = BOARD_TILES.find(t => t.id === state.selectedTileId);
+            if (tile) {
+                speakWord(tile.word);
+                statusMessage.innerHTML = `<span class="text-rose-700 font-bold">🔄 Escucha y vuelve a intentarlo despacio.</span>`;
+            }
+        });
+
+        // Toggle de sonido
+        btnToggleSound.addEventListener('click', () => {
+            state.soundEnabled = !state.soundEnabled;
+            soundIcon.textContent = state.soundEnabled ? '🔊' : '🔇';
+        });
+
+        // Toggle para ver todas las palabras directamente en el tablero
+        toggleShowAllWords.addEventListener('change', (e) => {
+            state.showAllWordsOnBoard = e.target.checked;
+            selectTileForVerification(state.selectedTileId, state.showAllWordsOnBoard);
+            renderBoard();
+        });
+
+        btnRollDice.addEventListener('click', handleRollDice);
+
+        // Configuración de jugadores y selección de Casas de Hogwarts
+        let selectedPlayerCount = 2;
+        let playerHouseChoices = [0, 1, 2, 3];
+
+        function renderPlayerNameInputs(count) {
+            playerNamesInputs.innerHTML = '';
+            for (let i = 0; i < count; i++) {
+                const chosenIdx = playerHouseChoices[i] ?? i;
+                const house = HOGWARTS_HOUSES[chosenIdx];
+                const row = document.createElement('div');
+                row.className = `p-3 rounded-2xl border-2 ${house.lightBg} ${house.border} transition`;
+
+                const houseButtonsHtml = HOGWARTS_HOUSES.map((h, hIdx) => {
+                    const isSelected = hIdx === chosenIdx;
+                    return `
+                        <button type="button" data-player="${i}" data-house="${hIdx}" title="${h.name}"
+                            class="house-select-btn flex flex-col items-center p-1.5 rounded-xl border-2 transition ${isSelected ? 'bg-white border-slate-900 shadow scale-105' : 'bg-white/60 border-transparent opacity-65 hover:opacity-100'}">
+                            <div class="w-7 h-8">${h.svg}</div>
+                            <span class="text-[9px] font-bold text-slate-800 mt-0.5">${h.name.slice(0, 4)}.</span>
+                        </button>
+                    `;
+                }).join('');
+
+                row.innerHTML = `
+                    <div class="flex items-center gap-2 mb-2">
+                        <div class="w-8 h-9 flex-shrink-0">${house.svg}</div>
+                        <input type="text" value="Jugador ${i + 1}" maxlength="16" placeholder="Nombre del jugador"
+                            class="player-name-input flex-1 bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-sm font-bold text-slate-800 focus:outline-none focus:border-indigo-500">
+                    </div>
+                    <div class="grid grid-cols-5 gap-1">
+                        ${houseButtonsHtml}
+                    </div>
+                `;
+                playerNamesInputs.appendChild(row);
+            }
+
+            // Listeners para cambiar de casa en cada fila
+            document.querySelectorAll('.house-select-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const pIdx = parseInt(btn.dataset.player, 10);
+                    const hIdx = parseInt(btn.dataset.house, 10);
+                    // Guardar nombres actuales antes de re-renderizar
+                    const currentNames = Array.from(document.querySelectorAll('.player-name-input')).map(inp => inp.value);
+                    playerHouseChoices[pIdx] = hIdx;
+                    renderPlayerNameInputs(count);
+                    const newInputs = document.querySelectorAll('.player-name-input');
+                    currentNames.forEach((val, idx) => {
+                        if (newInputs[idx]) newInputs[idx].value = val;
+                    });
+                });
+            });
+        }
+
+        document.querySelectorAll('.count-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                selectedPlayerCount = parseInt(btn.dataset.count, 10);
+                document.querySelectorAll('.count-btn').forEach(b => {
+                    b.className = "count-btn py-2 rounded-xl font-bold border-2 border-slate-200 text-slate-600 hover:bg-slate-50";
+                });
+                btn.className = "count-btn py-2 rounded-xl font-bold border-2 border-indigo-600 bg-indigo-50 text-indigo-700";
+                renderPlayerNameInputs(selectedPlayerCount);
+            });
+        });
+
+        // Marcar por defecto 2 jugadores seleccionados visualmente
+        document.querySelectorAll('.count-btn').forEach(b => {
+            b.className = parseInt(b.dataset.count, 10) === selectedPlayerCount
+                ? "count-btn py-2 rounded-xl font-bold border-2 border-indigo-600 bg-indigo-50 text-indigo-700"
+                : "count-btn py-2 rounded-xl font-bold border-2 border-slate-200 text-slate-600 hover:bg-slate-50";
+        });
+
+        btnStartGame.addEventListener('click', () => {
+            const inputs = document.querySelectorAll('.player-name-input');
+            state.players = Array.from(inputs).map((input, idx) => {
+                const house = HOGWARTS_HOUSES[playerHouseChoices[idx] ?? idx];
+                return {
+                    id: idx,
+                    name: input.value.trim() || house.name,
+                    pos: 0,
+                    stars: 0,
+                    house: house
+                };
+            });
+            state.currentPlayerIndex = 0;
+            state.isMoving = false;
+            diceBox.textContent = "🎲";
+            setupModal.classList.add('hidden');
+            winModal.classList.add('hidden');
+            renderPlayers();
+            selectTileForVerification(1, state.showAllWordsOnBoard);
+            statusMessage.textContent = `Turno de ${state.players[0].name} (${state.players[0].house.name}). ¡Tira el dado!`;
+        });
+
+        btnOpenSetup.addEventListener('click', () => {
+            renderPlayerNameInputs(selectedPlayerCount);
+            setupModal.classList.remove('hidden');
+        });
+
+        btnPlayAgain.addEventListener('click', () => {
+            winModal.classList.add('hidden');
+            setupModal.classList.remove('hidden');
+        });
+
+        // Inicialización al cargar
+        renderPlayerNameInputs(selectedPlayerCount);
+        renderPlayers();
+        selectTileForVerification(1, false);
+    </script>
+</body>
+</html>
